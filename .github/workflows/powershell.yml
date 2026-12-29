@@ -1,0 +1,24 @@
+name: PowerShell checks
+on: [push, pull_request]
+jobs:
+  lint:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Every script parses
+        shell: pwsh
+        run: |
+          $failed = 0
+          Get-ChildItem -Recurse -Filter *.ps1 | ForEach-Object {
+            $errors = $null
+            [System.Management.Automation.Language.Parser]::ParseFile($_.FullName, [ref]$null, [ref]$errors) | Out-Null
+            if ($errors) { $failed++; $errors | ForEach-Object { Write-Host "$($_.Extent.File):$($_.Extent.StartLineNumber) $($_.Message)" } }
+          }
+          if ($failed) { throw "$failed script(s) failed to parse" }
+          Write-Host 'All scripts parse.'
+      - name: PSScriptAnalyzer report
+        shell: pwsh
+        continue-on-error: true   # report only; Write-Host is used on purpose for console tools
+        run: |
+          Install-Module PSScriptAnalyzer -Force -Scope CurrentUser
+          Invoke-ScriptAnalyzer -Path . -Recurse -Severity Warning, Error | Format-Table RuleName, Severity, ScriptName, Line -AutoSize
